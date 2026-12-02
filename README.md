@@ -7,5 +7,6 @@ A long-term learning repository focused on understanding algorithms, deriving so
 | Directory | Purpose |
 | --- | --- |
 | `solutions/` | Solutions and reasoning for individual LeetCode problems |
+| `algorithms/` | Standalone algorithm implementations, organized by topic |
 | `patterns/` | Algorithmic patterns and thinking strategies that transfer across problems |
 | `notes/` | Fundamentals, questions, mistakes, and conceptual explanations |
