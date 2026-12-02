@@ -9,26 +9,20 @@ import java.util.Map;
  */
 public class FourSumII {
     public int fourSumCount(int[] nums1, int[] nums2, int[] nums3, int[] nums4) {
-        // according to explaination
-        // max of n is 500
-        // acceptable time complexity may be O(n^2)
-        // the answer is how many // so just use map(i+j,count);
+        // Count pair sums instead of storing individual pairs.
         int counter = 0;
         Map<Integer, Integer> sumCounterMap = new HashMap<>();
         for (int i = 0; i < nums1.length; i++) {
             for (int j = 0; j < nums2.length; j++) {
-                if (sumCounterMap.containsKey(nums1[i] + nums2[j])) {
-                    sumCounterMap.put(nums1[i] + nums2[j], sumCounterMap.get(nums1[i] + nums2[j] + 1));
-                } else {
-                    sumCounterMap.put(nums1[i] + nums2[j], sumCounterMap.get(0));
-                }
+                int sum = nums1[i] + nums2[j];
+                sumCounterMap.put(sum, sumCounterMap.getOrDefault(sum, 0) + 1);
             }
         }
-        for (int i = 0; i < nums1.length; i++) {
-            for (int j = 0; j < nums2.length; j++) {
-                if (sumCounterMap.containsKey(-nums3[i] - nums4[j])) {
-                    counter += sumCounterMap.get(-nums3[i] - nums4[j]);
-                }
+        // Count matching pairs from the other two arrays.
+        for (int i = 0; i < nums3.length; i++) {
+            for (int j = 0; j < nums4.length; j++) {
+                int complement = -(nums3[i] + nums4[j]);
+                counter += sumCounterMap.getOrDefault(complement, 0);
             }
         }
         return counter;
