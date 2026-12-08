@@ -4,172 +4,200 @@
 
 | Pattern | 核心思想 | 對應題目 |
 | --- | --- | --- |
-| Hashing / Lookup | 將重複搜尋轉換成查詢 | 1、15、219、350、447、454 |
-| Store Only Necessary Information | 根據答案需求決定 Key / Value | 全部 |
-| Complement Lookup | 由已知條件推導需要查詢的值 | 1、15、454 |
-| Frequency Map | 統計出現次數、剩餘次數或組合數 | 350、447、454 |
-| On-the-fly Hashing | 邊遍歷、邊查詢、邊更新狀態 | 1、15、219、220 |
-| State Scope / Loop Invariant | 定義資料結構代表的有效範圍與狀態 | 全部，尤其 15、219、220、447 |
-| Sliding Window | 只維護符合 index 限制的歷史元素 | 219、220 |
-| Ordered Lookup / Range Query | 利用有序結構尋找上下界 | 220 |
-| Canonical Representation / Deduplication | 將等價答案轉為統一表示再去重 | 15 |
-| Problem Reduction | 固定變數，將問題轉為較簡單的子問題 | 15、447 |
-| Group by Shared Property / Counting | 依共同特徵分組，以計數取代列舉 | 447、454 |
-| Meet-in-the-Middle | 將組合拆成兩組，再查詢互補結果 | 454 |
-| Sorting + Two Pointers / Read-Write | 利用有序性排除候選、重用輸入空間 | 350（替代解法） |
+| Lookup | 將搜尋轉換成查詢 | 1、15、219、220、350、454 |
+| Frequency Map | 用次數保留重複元素或組合的資訊 | 350、447、454 |
+| Sliding Window | 動態維護合法的候選集合 | 219、220 |
+| Grouping & Counting | 依共同特徵分組，以計數取代列舉 | 447、454 |
+| Canonical Representation | 統一等價答案的表示，再去重 | 15 |
 
-## 2. Hashing / Store Only Necessary Information
+Set / Map 的核心不是 HashSet、HashMap 的 API，而是：
 
-先思考暴力解在哪裡反覆搜尋或比較，再決定能否將 Search 轉換成 Lookup。
+**將原始問題轉換成適合查詢的資訊，並維護這些資訊的正確性。**
 
-HashSet 儲存存在性；HashMap 儲存 Key 對應的資訊；TreeSet 額外保留 Key 的順序。
+Complement Lookup、Ordered Lookup 是 Lookup 的不同形式；Problem Reduction、Meet-in-the-Middle 是拆解問題的方法；State Scope、Loop Invariant 則是設計與驗證狀態的思維。不必將它們都視為獨立的 Set / Map Pattern。
 
-| 題目需求 | Data Structure | 儲存資訊 |
-| --- | --- | --- |
-| 是否存在 | HashSet | value |
-| 取得原本的 index | HashMap | value -> index |
-| 出現幾次 / 還剩幾次 | HashMap | value -> count |
-| 有多少組合符合條件 | HashMap | derived key -> count |
-| 是否存在於某個數值範圍 | TreeSet | 有序的候選值 |
-| 答案不可重複 | HashSet | canonical answer |
+## 2. Lookup — Search to Lookup
 
-| 題目 | State |
-| --- | --- |
-| 1 | value -> index |
-| 15 | seen values；另有 unique triplets |
-| 219 | window values |
-| 220 | ordered window values |
-| 350 | value -> remaining count |
-| 447 | distance² -> count（每個中心） |
-| 454 | pair sum -> count |
+從暴力解出發，觀察內層迴圈到底在找什麼。
 
-**Key 不一定是原始元素，可以是由原始資料推導的特徵，例如距離平方、兩數總和、餘數。**
-
-如果只需要 Count，就不必儲存所有 index 或實際組合。
-
-## 3. Complement Lookup
-
-將「找出符合條件的元素」轉換成「計算目標值，再查詢」。
+以 Two Sum 為例：
 
 ```text
-Two Sum:  a + b = target  ->  b = target - a
-3Sum:     a + b + c = 0   ->  b = -(a + c)
-4Sum II:  a + b + c + d = 0  ->  a + b = -(c + d)
+a + b = target
+b = target - a
 ```
+
+已知 a 之後，b 的值已經確定，沒有必要再逐一比較其他元素。
 
 ```java
 Map<Integer, Integer> seen = new HashMap<>();
 
 for (int i = 0; i < nums.length; i++) {
     int complement = target - nums[i];
+
     if (seen.containsKey(complement)) {
         return new int[] {seen.get(complement), i};
     }
+
     seen.put(nums[i], i);
 }
 ```
 
-LC 1 需要回傳 index，因此不能只使用 Set。
+原本內層迴圈的 O(n) 搜尋，變成平均 O(1) 的 Hash Lookup。
+代價是額外儲存歷史資訊，而不是讓搜尋工作憑空消失。
 
-## 4. Frequency Map
+### Information Representation
+
+在選擇資料結構之前，先定義 Query 要回答什麼問題。
+
+| Query | 必須保留的資訊 | Data Structure |
+| --- | --- | --- |
+| x 是否存在？ | value | HashSet |
+| x 出現在哪個位置？ | value -> index | HashMap |
+| x 出現幾次？ | value -> count | HashMap |
+| [L, R] 內是否有候選值？ | 有序的 value | TreeSet |
+
+同樣是 Map，Key 不一定是原始元素，Value 也不一定是 index。
+
+- LC 1：value -> index，因為答案需要位置。
+- LC 447：distance² -> count，因為距離相同的點可以互相配對。
+- LC 454：pair sum -> count，因為只需要知道有多少組互補 Pair。
+
+如果只需要判斷存在性，可以捨棄 index 和 count；但如果答案需要組合數量，捨棄重複次數就會遺失必要資訊。
+
+### Ordered Lookup（LC 220）
+
+LC 219 查詢的是相等的值；LC 220 查詢的是一段數值範圍。
+
+```text
+|x - y| <= valueDiff
+x - valueDiff <= y <= x + valueDiff
+```
+
+令 L 為下界、R 為上界，透過 TreeSet.ceiling(L) 找到第一個不小於 L 的值。
+
+```text
+window = {1, 4, 8, 12}
+range  = [5, 7]
+
+1    4    [5 --- 7]    8    12
+                     ^
+                     ceiling(5)
+```
+
+ceiling(5) = 8，已超過 R = 7。因為後面的值只會更大，因此不可能存在合法候選。
+
+```java
+long x = nums[right];
+Long candidate = window.ceiling(x - valueDiff);
+
+if (candidate != null && candidate <= x + valueDiff) {
+    return true;
+}
+```
+
+此處 window 為 NavigableSet<Long>。找不到候選會回傳 null，必須先判斷 null 再比較，避免 auto-unboxing 造成 NullPointerException。通用模板以 long 進行上下界運算，避免 int 溢位。
+
+## 3. Frequency Map — Count as State
+
+Set 只知道存在性；Frequency Map 保留 multiplicity（重複次數）。
+
+```text
+nums = [2, 2, 3]
+
+Set: {2, 3}
+Map: {2 -> 2, 3 -> 1}
+```
+
+Set 已經無法區分原始資料有一個 2 還是兩個 2。
+因此當重複次數影響答案時，不能只使用 Set。
 
 ```java
 Map<Integer, Integer> counter = new HashMap<>();
+
 for (int num : nums) {
     counter.put(num, counter.getOrDefault(num, 0) + 1);
 }
 ```
 
-第一次出現之前是 0 次，處理之後是 1 次。
+真正重要的不是 +1 的寫法，而是 count 的語意：
 
-Count 的語意取決於題目：
+| 題目 | count 代表什麼？ |
+| --- | --- |
+| 350 | 剩餘可匹配的元素數量 |
+| 447 | 目前中心下，同一距離的點數 |
+| 454 | 產生同一 Pair Sum 的組合數 |
 
-- LC 350：剩餘可使用次數（消耗資源）。
-- LC 447：目前中心下具有相同距離的點數。
-- LC 454：產生相同 Pair Sum 的 index 組合數。
+LC 350 的 count 是會被消耗的資源。
 
-LC 350 — Consumption：
+```text
+nums1 = [2, 2]
+nums2 = [2, 2, 2]
+
+count(2): 2 -> 1 -> 0
+match:    yes  yes  no
+```
 
 ```java
-for (int num : nums2) {
-    int count = counter.getOrDefault(num, 0);
-    if (count > 0) {
-        result.add(num);
-        counter.put(num, count - 1);
-    }
+int count = counter.getOrDefault(num, 0);
+
+if (count > 0) {
+    result.add(num);
+    counter.put(num, count - 1);
 }
 ```
 
-例如 nums1 = [2, 2]、nums2 = [2, 2, 2]，count 依序 2 -> 1 -> 0，第三個 2 不可再匹配。
+Invariant：count 永遠代表尚未被匹配的次數。
 
-只要次數重要，就不能單純用 Set 去重。若保留 count = 0 的 Key，containsKey 不代表仍可使用。
+如果 count = 0 的 Key 仍保留在 Map 中，containsKey(num) 不代表還有可用的元素。
 
-## 5. On-the-fly Hashing / Loop Invariant
+## 4. Sliding Window — Valid Candidate State
 
-不一定需要先建立完整資料結構。當合法候選來自已遍歷區域，可採用 Query -> Process -> Update。
+LC 219 和 220 都是在查詢歷史資料，但不是所有歷史資料都能當作候選。
 
-```java
-Set<Integer> seen = new HashSet<>();
+### Query Before Update
 
-for (int num : nums) {
-    if (seen.contains(num)) {
-        return true;
-    }
-    seen.add(num);
-}
+先理解 LC 1：
+
+```text
+nums = [3, 3], target = 6
+
+i = 0:
+    query 3 -> not found
+    put 3 -> index 0
+
+i = 1:
+    query 3 -> found index 0
 ```
 
-Invariant（迴圈不變量）：每次查詢之前，seen 恰好代表目前元素之前的合法候選值。
+如果在 i = 0 時先 put 再 query，就可能用同一個 index 與自己配對。
 
-例如 Two Sum: nums = [3, 3], target = 6。
+因此在候選必須來自先前元素的題目中：
 
-| 當前 index | Query 前的 Map | 結果 |
-| --- | --- | --- |
-| 0 | empty | 查不到 3，加入 3 -> 0 |
-| 1 | 3 -> 0 | 查到 3，回傳 [0, 1] |
-
-先插入再查詢可能讓自己與自己配對。
-
-**不是所有 Hashing 題目都必須先查再加。** 當兩組資料獨立（350、454），可先完整建表再查詢；447 的分組計數也可先統計再計算。
-
-## 6. State Scope
-
-在宣告 Set / Map 之前，先確認它代表哪個子問題。
-
-LC 15：每固定一個 i，就建立新的 seen；uniqueTriplets 則跨所有 i 保留。
-
-```java
-Set<List<Integer>> uniqueTriplets = new HashSet<>();
-
-for (int i = 0; i < nums.length - 2; i++) {
-    Set<Integer> seen = new HashSet<>();
-    // Solve Two Sum for this fixed i.
-}
+```text
+Query -> Process -> Update
 ```
 
-LC 447：每換一個中心，距離的意義就改變，因此 counter 必須重新建立；ans 則累積所有中心的答案。
+這不是 Hashing 的固定規則，而是由候選範圍決定的操作順序。
+LC 350、454 的候選來自另一組獨立資料，因此可以先建表再查詢。
 
-```java
-int ans = 0;
-for (int i = 0; i < points.length; i++) {
-    Map<Integer, Integer> counter = new HashMap<>();
-    // Count distances relative to this center.
-    for (int count : counter.values()) {
-        ans += count * (count - 1);
-    }
-}
+### Window Invariant
+
+LC 219：兩個 index 的距離最多為 k。
+
+每次查詢 nums[right] 前，window 恰好代表 index 位於 [max(0, right-k), right-1] 的元素。
+
+```text
+k = 2, right = 3
+
+index:    0     1     2     3     4
+          x   [ a     b ]  c     d
+                window    query
+
+index 0 已失效
+index 1、2 可以與 index 3 配對
+index 3 不可以與自己配對
 ```
-
-例：三點 (0,0)、(1,0)、(2,0)，各中心的距離平方為 [1,4]、[1,1]、[4,1]。
-正確答案為 0 + 2 + 0 = 2；若把三個中心的 Map 混在一起，則會得到錯誤的 14。
-
-**Local State 與 Global Accumulator 的生命週期不一定相同。**
-
-## 7. Sliding Window + Set
-
-LC 219：nums[i] == nums[j] 且 |i - j| <= k。
-
-Invariant：每次查詢 nums[right] 前，Set 代表 index 位於 [max(0, right-k), right-1] 的元素值。
 
 ```java
 Set<Integer> window = new HashSet<>();
@@ -188,132 +216,98 @@ for (int right = 0; right < nums.length; right++) {
 return false;
 ```
 
-例如 nums = [1, 2, 3, 1], k = 2：
+為什麼移除 right-k 要在查詢之後？
+因為 right 與 right-k 的距離恰好是 k，在當前迴圈仍然合法，但在下一輪就不合法了。
 
-| right | 查詢前 window | 查詢 / 更新後 window |
-| --- | --- | --- |
-| 0 | {} | {1} |
-| 1 | {1} | {1, 2} |
-| 2 | {1, 2} | {2, 3} |
-| 3 | {2, 3} | {3, 1} |
+LC 220 沿用相同的視窗邊界，只將 HashSet + contains 改為 TreeSet + Range Query。
 
-right = 3 時，index 0 已不在合法範圍內，因此回傳 false。
+原本 219、220 的解法使用 size() > k 縮窗，也成立：遇到相同元素會先回傳 true，所以能繼續執行時視窗內沒有重複值（220 的 valueDiff >= 0）。
 
-注意邊界：right-k 在當前查詢時仍然合法，必須在這次查詢之後移除。
-
-目前 219、220 的解法使用 size > k 縮窗，也成立：若有相同值會先回傳 true，因此未回傳時 window 內元素互異。
-
-但一般 Sliding Window 可能含重複值，Set.size() 代表不同值的數量，不一定等於視窗長度；此時應以 index 控制邊界，並視需求使用 Frequency Map 維護重複元素。
-
-## 8. Ordered Lookup / Range Query
-
-LC 220 在 219 的基礎上，將相等條件放寬成：
+但一般情況：
 
 ```text
-|i - j| <= indexDiff
-|nums[i] - nums[j]| <= valueDiff
-
-令 x = nums[right], y = candidate
-x - valueDiff <= y <= x + valueDiff
+window values = [2, 2, 3]
+window length = 3
+Set.size() = 2
 ```
 
-HashSet 適合 Exact Match；TreeSet 適合 Ordered Lookup。
+Set.size() 不一定等於視窗長度；移除其中一個 2，也不代表另一個 2 已失效。
+允許重複元素的視窗，通常需要以 index 控制邊界，並以 Frequency Map 維護次數。
 
-| NavigableSet API | 語意 |
-| --- | --- |
-| ceiling(x) | 最小的 >= x 的元素 |
-| higher(x) | 最小的 > x 的元素 |
-| floor(x) | 最大的 <= x 的元素 |
-| lower(x) | 最大的 < x 的元素 |
+## 5. Grouping & Counting — Count Instead of Enumerate
 
-```text
-window = {1, 4, 8, 12}
-x = 6, valueDiff = 2
-valid range = [4, 8]
-ceiling(4) = 4  ->  4 <= 8  ->  found
-```
+如果題目只需要組合數量，先確認能否將具有相同條件的元素分組。
 
-只需要查詢一次 ceiling(lowerBound)：它是所有不小於下界的候選中最小的值。若它已超過上界，後面的值也不可能符合。
-
-```java
-NavigableSet<Long> window = new TreeSet<>();
-
-for (int right = 0; right < nums.length; right++) {
-    long x = nums[right];
-    Long candidate = window.ceiling(x - valueDiff);
-
-    if (candidate != null && candidate <= x + valueDiff) {
-        return true;
-    }
-
-    window.add(x);
-
-    if (right >= indexDiff) {
-        window.remove((long) nums[right - indexDiff]);
-    }
-}
-return false;
-```
-
-兩個容易出錯的地方：
-
-1. ceiling / floor 找不到候選時回傳 null。若直接與 int 或 long 比較，Java 會嘗試 auto-unboxing，導致 NullPointerException。先判斷 candidate != null，再利用 && short-circuit 比較。
-2. 通用模板使用 long，避免 int 的 x +/- valueDiff 溢位；要在運算前提升型別，而不是運算後才 cast。原始 LC 220 程式仍使用 Integer，本筆記採較健壯的通用版本，未修改解答檔。
-
-## 9. Problem Reduction / Canonical Representation
-
-LC 15：固定一個元素，將 3Sum 轉換成 Two Sum。
-
-```text
-a + b + c = 0
-fixed a -> b + c = -a
-```
-
-找到答案後，[-1,0,1] 與 [1,-1,0] 在本題是同一組答案。
-先轉成 Canonical Representation（統一表示），再利用 Set 去重。
-
-```java
-List<Integer> triplet = new ArrayList<>(Arrays.asList(a, b, c));
-Collections.sort(triplet);
-uniqueTriplets.add(triplet);
-```
-
-Java List 的 equals / hashCode 與內容及順序有關。
-加入 HashSet 後，不要修改會影響 hashCode / equals 的內容；每個答案使用新的 List。
-
-注意「重複」的定義來自題意：15 要去除相同值組合；454 不同 index 組合即使總和相同，也必須計數。
-
-## 10. Group by Shared Property / Counting Instead of Enumeration
-
-LC 447：固定中心後，將所有其他點依距離平方分組。
+LC 447：固定中心 i，將其他點依距離平方分組。
 
 ```text
 distance²: 1, 1, 1, 4, 4
-map: 1 -> 3, 4 -> 2
-answer: 3 * 2 + 2 * 1 = 8
+
+distance² = 1 -> count = 3
+distance² = 4 -> count = 2
+
+answer = 3 * 2 + 2 * 1 = 8
 ```
 
-不需要逐一產生 j、k，因為同組內任何兩個不同的點都符合條件。
+同組內任意兩個不同的點都符合等距條件，因此不必逐一列舉 j、k。
 
-| 情境 | Formula |
+```java
+for (int count : counter.values()) {
+    ans += count * (count - 1);
+}
+```
+
+| 情境 | 計數方式 |
 | --- | --- |
-| 同組、順序不重要 | c * (c - 1) / 2 |
-| 同組、順序重要 | c * (c - 1) |
-| 跨組、固定方向 | m * n |
-| 跨組、雙向皆算 | 2 * m * n |
+| 同組，順序重要 | c * (c - 1) |
+| 同組，順序不重要 | c * (c - 1) / 2 |
+| 跨組，固定方向 | m * n |
 
-若數量可能很大，使用 long 計數，並在乘法前轉型。
+### State Scope
 
-若 Key 的可能值範圍固定且很小（例如餘數 0、1、2），也可用陣列取代 Map，額外空間不隨 n 成長。
+447 的距離 Key 是相對於目前中心的距離，而不是所有中心共用的特徵。
 
-## 11. Meet-in-the-Middle
+```text
+A(0,0) -- B(1,0) -- C(2,0)
 
-LC 454：四層迴圈 O(n⁴) -> 將四個元素拆成兩組 Pair。
+以 A 為中心: {1 -> 1, 4 -> 1} -> 0
+以 B 為中心: {1 -> 2}         -> 2
+以 C 為中心: {1 -> 1, 4 -> 1} -> 0
+
+正確答案 = 2
+
+錯誤地合併三個中心:
+{1 -> 4, 4 -> 2} -> 14
+```
+
+合併後的 count 不再代表同一中心的候選點，計數公式因此失效。
+
+```java
+int ans = 0;
+
+for (int i = 0; i < points.length; i++) {
+    Map<Integer, Integer> counter = new HashMap<>();
+    // Count distances relative to i.
+
+    for (int count : counter.values()) {
+        ans += count * (count - 1);
+    }
+}
+```
+
+counter 是 Local State，ans 則跨子問題累積。
+LC 15 同樣如此：seen 屬於當前固定元素，uniqueTriplets 則跨所有輪次保留。
+
+### Meet-in-the-Middle（LC 454）
+
+Grouping & Counting 不只適用於同組配對，也可以結合 Complement Lookup。
 
 ```text
 a + b + c + d = 0
-a + b = -(c + d)
+(a + b) = -(c + d)
 ```
+
+將四個獨立陣列拆成兩組 Pair，把第一組依 Pair Sum 分組，再由第二組查詢互補值。
 
 ```java
 Map<Integer, Integer> counter = new HashMap<>();
@@ -333,78 +327,64 @@ for (int c : nums3) {
 }
 ```
 
-為什麼是 ans += count，而非 ans++？
-因為一個 (c,d) 可能對應多個 (a,b) index 組合。
+如果第一組有三個 Pair 的 sum 都是 5，第二組某個 Pair 的 sum 是 -5，就會產生三個合法組合，而不是一個。
 
-與 LC 15 的差異：15 是同一陣列的不同 index，且答案依值去重；454 是四個獨立陣列，計算所有 index 組合數。
+四個陣列等長時，從 O(n⁴) 列舉轉為平均 O(n²) 時間，代價為 O(n²) 的額外空間。
 
-## 12. Sorting + Two Pointers / Read-Write Pointers
+## 6. Canonical Representation — Define Equality
 
-LC 350 的替代解法：兩個陣列排序後，較小值不可能匹配另一側目前或後續更大的值，可以直接移動較小的一側。
+LC 15 中，固定一個元素後將 3Sum 歸約為 Two Sum，再用 HashSet 查詢互補值。
 
-```java
-Arrays.sort(nums1);
-Arrays.sort(nums2);
+但找到答案不等於完成去重：
 
-int i = 0, j = 0, write = 0;
-while (i < nums1.length && j < nums2.length) {
-    if (nums1[i] < nums2[j]) {
-        i++;
-    } else if (nums1[i] > nums2[j]) {
-        j++;
-    } else {
-        nums1[write++] = nums1[i++];
-        j++;
-    }
-}
-return Arrays.copyOf(nums1, write);
+```text
+[-1, 0, 1]
+[0, 1, -1]
 ```
 
-Invariant：write <= i，write 前方是已確認的結果，因此不會覆蓋尚未讀取的資料。
+兩個 List 在 Java 中並不相等，因為 List 的 equals / hashCode 與元素順序有關。
+然而依照 3Sum 的題意，這兩個答案應被視為同一組。
 
-HashMap 版本也可在完成 nums1 頻率統計後重用 nums1（兩個輸入為獨立陣列時），避免中間 List。排序及重用都會修改輸入，須確認題目允許。
+```java
+List<Integer> triplet = new ArrayList<>(Arrays.asList(a, b, c));
+Collections.sort(triplet);
+uniqueTriplets.add(triplet);
+```
 
-## 13. Time / Space Complexity
+先排序每個 triplet，將邏輯上等價的答案轉為相同表示，HashSet 才能正確去重。
+加入 HashSet 後，不應修改會影響 equals / hashCode 的內容。
 
-以下 Hash 操作採平均 O(1)，TreeSet 單次查詢與更新為 O(log window size)，不含輸入及回傳結果本身，但包含額外暫存。
+LC 15 與 454 的對照：
 
-| 題目 / Approach | Time | Auxiliary Space |
-| --- | --- | --- |
-| 1 / HashMap | O(n) | O(n) |
-| 15 / HashSet | O(n²) | O(n + r) |
-| 219 / HashSet Window | O(n) | O(min(n, k)) |
-| 220 / TreeSet Window | O(n log(min(n, k) + 1)) | O(min(n, k)) |
-| 350 / Frequency Map + List | O(n + m) | O(u + r) |
-| 350 / Frequency Map + Array Reuse | O(n + m) | O(u) |
-| 350 / Sort + Two Pointers | O(n log n + m log m) | 掃描 O(1)，另計排序空間 |
-| 447 / Group by Distance | O(n²) | O(n) |
-| 454 / Meet-in-the-Middle | O(n²) | O(n²) |
+- 15：相同值組合應去重。
+- 454：不同 index 組合，即使 Pair Sum 相同，也必須全部計數。
 
-n、m 為輸入長度，k 為 window 的 index 距離上限，u 為建立 Frequency Map 的不同 Key 數，r 為答案數量；454 假設四陣列等長。15 的 r 是用於去重的結果集合額外空間（不重複計入已回傳的 triplet 內容）。219 的 k = 0 時可直接回傳 false；表格空間界省略常數暫存。
+**先從題意定義什麼叫「相同」，再選擇 Key、表示方式，以及是否去重。**
 
 ## Set / Map 思考流程
 
-1. Confirm Requirement：需要存在性、index、次數、實際組合，還是組合數量？
-2. Identify Redundant Work：暴力解反覆搜尋、比較或計算了什麼？
-3. Define Key / Value：能否從題目條件推導需要查詢的特徵與必要資訊？
-4. Choose Data Structure：Exact Match 用 Hash；有序範圍用 Tree；小且固定的 Key Space 考慮 Array。
-5. Define State Scope：資料代表整個輸入、目前子問題、已遍歷區域，還是目前 Window？
-6. Define Invariant：每次 Query 前，資料結構必須包含哪些資訊？哪些絕對不可以存在？
-7. Query / Update / Remove / Reset：確認操作順序及邊界，避免使用自己或已失效的候選。
-8. Edge Case：重複值、不同 index、缺少 Key、null、count = 0、視窗邊界、整數溢位與可變 Key。
-9. Time / Space Trade-off：是否只需儲存 Count？是否能利用排序、折半或重用空間？
+1. Identify Query：暴力解在反覆找什麼？能否由條件推導出要查詢的 Key？
+2. Define Information：需要存在性、index、count 還是有序範圍？哪些資訊可以捨棄？
+3. Define State：資料結構中的資訊對哪個子問題、哪些 index 有效？
+4. Maintain Invariant：每次查詢前狀態應該是什麼？何時新增、移除或重建？
+5. Define Equality / Multiplicity：相同的值是否代表相同答案？重複值應去重、消耗還是累加？
+6. Check Trade-off：額外空間換來什麼效率？是否能利用排序、小範圍的 Key 或直接計數？
 
-**Linked List 的核心是定義並維護 Node 之間的關係；Set / Map 的核心是定義並維護資料結構所代表的資訊。**
+Linked List：修改 next 前，先確認原本的鏈結是否需要保存。
+
+Set / Map：操作 Set / Map 前，先確認它目前代表什麼，以及操作後是否仍然符合下一次查詢所需的狀態。
 
 ## 待學習
 
-- Prefix Sum + HashMap（560）：查詢過去的 Prefix Sum 與次數。
-- Bucket Hashing（220 的替代解法）：將範圍查詢轉成 Bucket 查詢。
-- Sliding Window + Frequency Map（3、76）：允許重複值的視窗與狀態維護。
-- Hash-based Grouping（49）：設計 canonical key。
-- Sorting + Two Pointers（15 的替代解法）：排序後搜尋及去重。
+- Prefix Sum + HashMap（560）
+- Bucket Hashing（220 的替代解法）
+- Sliding Window + Frequency Map（76）
+- Hash-based Grouping（49）
+- Sorting + Two Pointers（15 的替代解法）
 
 ## 個別題目深入筆記
+
+詳細推導、複雜度比較、替代解法（例如 350 的 Sorting + Two Pointers / Read-Write Pointers）與變形練習，保留在各題筆記，不重複展開。
 
 - [15. 3Sum](solutions/leetcode-0015-3sum-patterns.md)
 - [350. Intersection of Two Arrays II](solutions/leetcode-0350-patterns.md)
