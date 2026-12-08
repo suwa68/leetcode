@@ -2,7 +2,6 @@ package solutions.p0025_reverse_nodes_in_k_group;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.List;
 
 import common.ListNode;
 
