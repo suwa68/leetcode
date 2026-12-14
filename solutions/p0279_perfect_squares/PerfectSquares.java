@@ -18,6 +18,32 @@ import java.util.Queue;
  */
 public class PerfectSquares {
     public int numSquares(int n) {
+        Queue<Integer> queue = new ArrayDeque<>();
+        boolean[] visited = new boolean[n + 1];
+        queue.offer(n);
+        visited[n] = true;
+        int step = 0;
+        while (!queue.isEmpty()) {
+            int thisLevelSize = queue.size();
+            for (int i = 0; i < thisLevelSize; i++) {
+                Integer num = queue.poll();
+                for (int j = 1; j * j <= num; j++) {
+                    int complement = num - j * j;
+                    if (complement == 0) {
+                        return step + 1;
+                    }
+                    if (visited[complement] == false) {
+                        queue.offer(complement);
+                        visited[complement] = true;
+                    }
+                }
+            }
+            step++;
+        }
+        return -1;
+    }
+
+    public int numSquaresWithPairs(int n) {
         // edge case: 沒有解? -> 1 是完全平方數 必有解
         // greedy? 先找最大完全平方
         // 12 = 9 + 1 + 1 + 1
